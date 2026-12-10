@@ -1,0 +1,38 @@
+[
+  {
+    "id": "local-inference",
+    "title": "Northstar publishes a small on-device speech model",
+    "url": "https://example.org/dispatches/local-inference",
+    "summary": "Northstar published weights and a CPU demo for a 120-million-parameter speech model that can transcribe short recordings on-device."
+  },
+  {
+    "id": "source-evals",
+    "title": "Fieldnotes releases a citation evaluation set",
+    "url": "https://example.org/dispatches/source-evals",
+    "summary": "Fieldnotes released 80 examples with supporting paragraphs and a script for measuring citation coverage."
+  },
+  {
+    "id": "tool-routing",
+    "title": "Relay adds a local tool-call recorder",
+    "url": "https://example.org/dispatches/tool-routing",
+    "summary": "Relay added a local recorder for tool calls and a replay command for its bundled example tools."
+  },
+  {
+    "id": "browser-vision",
+    "title": "Juniper previews browser-based image tagging",
+    "url": "https://example.org/dispatches/browser-vision",
+    "summary": "Juniper previewed an image tagger that runs a small model in the browser through WebGPU."
+  },
+  {
+    "id": "audio-batch",
+    "title": "Mica adds resumable batch transcription",
+    "url": "https://example.org/dispatches/audio-batch",
+    "summary": "Mica's batch transcription mode saves each finished recording separately so a restarted job can skip completed files."
+  },
+  {
+    "id": "structured-output",
+    "title": "Lattice adds schema validation to its model runner",
+    "url": "https://example.org/dispatches/structured-output",
+    "summary": "Lattice added JSON schema checks that report which field failed, with examples for two extraction tasks."
+  }
+]

@@ -1,0 +1,10 @@
+REUSE  local-inference
+REUSE  source-evals
+REUSE  tool-routing
+MODEL  browser-vision
+SAVED  browser-vision
+MODEL  audio-batch
+SAVED  audio-batch
+MODEL  structured-output
+SAVED  structured-output
+PASS   6/6 sources verified

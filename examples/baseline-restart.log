@@ -1,0 +1,13 @@
+MODEL  local-inference
+DONE   local-inference
+MODEL  source-evals
+DONE   source-evals
+MODEL  tool-routing
+DONE   tool-routing
+MODEL  browser-vision
+DONE   browser-vision
+MODEL  audio-batch
+DONE   audio-batch
+MODEL  structured-output
+DONE   structured-output
+PASS   6/6 sources verified

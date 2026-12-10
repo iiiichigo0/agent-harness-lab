@@ -1,0 +1,44 @@
+[
+  {
+    "id": "local-inference",
+    "title": "Northstar publishes a small on-device speech model",
+    "url": "https://example.org/dispatches/local-inference",
+    "body": "The fictional Northstar Lab publishes a 120-million-parameter speech model for short recordings. Its announcement includes downloadable weights and a CPU example. The example runs without sending audio to a server. The announcement gives no accuracy measurement for noisy rooms.",
+    "demoSummary": "Northstar published weights and a CPU demo for a 120-million-parameter speech model that can transcribe short recordings on-device."
+  },
+  {
+    "id": "source-evals",
+    "title": "Fieldnotes releases a citation evaluation set",
+    "url": "https://example.org/dispatches/source-evals",
+    "body": "The fictional team Fieldnotes releases 80 question-and-answer examples for evaluating citation coverage. Each item lists the source paragraphs behind the expected answer. The team includes a scoring script for coverage and states that it does not score writing quality.",
+    "demoSummary": "Fieldnotes released 80 examples with supporting paragraphs and a script for measuring citation coverage."
+  },
+  {
+    "id": "tool-routing",
+    "title": "Relay adds a local tool-call recorder",
+    "url": "https://example.org/dispatches/tool-routing",
+    "body": "In a fictional release of Relay, the tool-call recorder writes timestamps, tool names and result status to a local file. It omits tool arguments by default. Developers can replay a recorded sequence using the example tools bundled with the release.",
+    "demoSummary": "Relay added a local recorder for tool calls and a replay command for its bundled example tools."
+  },
+  {
+    "id": "browser-vision",
+    "title": "Juniper previews browser-based image tagging",
+    "url": "https://example.org/dispatches/browser-vision",
+    "body": "The fictional Juniper group previews an image tagging tool for browsers with WebGPU enabled. The preview loads a small model after the first visit and classifies a sample gallery. The release describes experimental browser support and lists the hardware used in the demo.",
+    "demoSummary": "Juniper previewed an image tagger that runs a small model in the browser through WebGPU."
+  },
+  {
+    "id": "audio-batch",
+    "title": "Mica adds resumable batch transcription",
+    "url": "https://example.org/dispatches/audio-batch",
+    "body": "The fictional Mica team adds a batch mode for transcription jobs. It saves one transcript per completed recording, and a restarted job skips recordings with a saved result. The release notes describe a directory of local audio files as the supported input.",
+    "demoSummary": "Mica's batch transcription mode saves each finished recording separately so a restarted job can skip completed files."
+  },
+  {
+    "id": "structured-output",
+    "title": "Lattice adds schema validation to its model runner",
+    "url": "https://example.org/dispatches/structured-output",
+    "body": "A fictional update to Lattice checks generated JSON against a developer-supplied schema. The command displays the path of a field that fails validation. The update includes examples for extracting contact details and converting a task list to structured data.",
+    "demoSummary": "Lattice added JSON schema checks that report which field failed, with examples for two extraction tasks."
+  }
+]

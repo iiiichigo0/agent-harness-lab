@@ -1,0 +1,12 @@
+{
+  "name": "agent-harness-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A reproducible crash-and-resume lab for an AI workflow.",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "demo": "node lab.mjs demo",
+    "test": "node --test"
+  }
+}

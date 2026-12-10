@@ -1,0 +1,7 @@
+MODEL  local-inference
+DONE   local-inference
+MODEL  source-evals
+DONE   source-evals
+MODEL  tool-routing
+DONE   tool-routing
+KILL   after 3 completed sources
