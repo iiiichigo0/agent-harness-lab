@@ -1,4 +1,4 @@
-![Agent Harness Lab. Four failure drills for AI workflows, with traces and verified output.](assets/hero.png)
+![Agent Harness Lab. Five failure drills for AI workflows, with traces and verified output.](assets/hero.png)
 
 <p align="center">
   <a href="#quickstart"><strong>Run a lab</strong></a> &nbsp;·&nbsp;
@@ -12,35 +12,34 @@
 **Agent Harness Lab is a set of runnable experiments for AI workflows that can crash, get rate-limited, or produce bad output.** Each lab runs the same task under two conditions so you can see which part of the harness changes the outcome.
 
 - **A failure you can trigger.** Kill a real worker process or inject a specific reply from the offline backend.
-- **A comparison you can inspect.** See which requests repeat, which entries survive, and whether a second tool call creates a second file.
+- **A comparison you can inspect.** See which requests repeat, which entries survive, and whether the claimed output exists on disk.
 - **Evidence you can rerun.** Open the raw traces, JSON reports, and output files. Then regenerate them with the same fixture.
 - **Code you can follow.** Walk from the CLI to the actual [checkpoint](checkpoints.mjs), [retry](recovery.mjs), or [tool replay](drafts.mjs) implementation.
 
-**Four labs · Node.js 24+ · Zero package dependencies · No API key for offline runs.**
+**Five labs · Node.js 24+ · Zero package dependencies · No API key for offline runs.**
 
 ## Quickstart
 
-From the repository root, run the experiment where a tool writes a draft just before the worker dies.
+From the repository root, run the experiment where a tool reports success before writing the right file.
 
 ```sh
-node lab.mjs lab duplicate-draft
+node lab.mjs lab artifact-proof
 ```
 
 ```text
-Killed both workers after the draft existed and before its checkpoint.
-unkeyed     1 -> 2 drafts
-idempotent  1 -> 1 draft
+missing  trust: DONE with missing file · verify: DONE with current file after one retry
+stale    trust: DONE with stale file · verify: DONE with current file after one retry
 ```
 
-Both workers call the tool again on restart. The run with a stable operation key returns the file that already exists. The other writes a duplicate. Both actions happen in local folders of Markdown drafts.
+The trusting worker records completion from the tool reply. The verifying worker reads `brief.md` first, catches both failures, and records completion after it sees the correct issue on disk.
 
-![After restart, the unkeyed worker has two drafts and the stable-key worker has one.](assets/drafts.png)
+![Both tool calls report success. The trusting worker leaves a missing or stale file. The verifying worker retries and saves the current file.](assets/artifact-proof.png)
 
-Run the full set with `node lab.mjs lab all`. Each lab prints its run directory under `.runs/labs/`. Open the [full duplicate-draft report](examples/duplicate-draft/report.json) and the [draft written during the lab](examples/duplicate-draft/draft.md).
+Run the full set with `node lab.mjs lab all`. Each lab prints its run directory under `.runs/labs/`. Open the [false-success report](examples/artifact-proof/report.json), the [stale brief](examples/artifact-proof/stale-brief.md), and the [verified brief](examples/artifact-proof/verified-brief.md).
 
 ## Lab catalog
 
-![Lab map. Crash recovery goes from six calls to three. Rate-limit recovery waits one second. Output repair accepts one corrected reply. A stable key prevents a second draft.](assets/lab-map.png)
+![Lab map covering crash recovery, rate limits, output repair, a duplicate draft, and tool success with a missing or stale artifact.](assets/lab-map.png)
 
 | Lab | What breaks | What the run proves | Implementation |
 | --- | --- | --- | --- |
@@ -48,6 +47,7 @@ Run the full set with `node lab.mjs lab all`. Each lab prints its run directory 
 | [02 · Honor Retry-After](labs/02-rate-limit.md) | Backend returns HTTP 429 | Worker waits the requested second and retries once | [`recovery.mjs`](recovery.mjs) |
 | [03 · Repair invalid output](labs/03-output-repair.md) | Backend returns `TBD` as a summary | Only the validated correction reaches the checkpoint | [`digest.mjs`](digest.mjs) · [`recovery.mjs`](recovery.mjs) |
 | [04 · The duplicate draft](labs/04-duplicate-draft.md) | Process dies after a file is written | Both workers replay the call. Only one creates a second file | [`drafts.mjs`](drafts.mjs) |
+| [05 · False success](labs/05-false-done.md) | Tool says success with a missing or stale file | A file check catches both false acknowledgments | [`artifact.mjs`](artifact.mjs) |
 
 ### Crash and resume
 
@@ -129,6 +129,22 @@ This failure happens after the tool has written its file and before SQLite has r
 
 The key stays the same for retries of this operation. A new action gets a new key. [Unkeyed restart](examples/duplicate-draft/unkeyed-restart.log) · [Idempotent restart](examples/duplicate-draft/idempotent-restart.log) · [How the two writes are separated](docs/architecture.md#tool-side-effects)
 
+![After restart, the unkeyed worker has two drafts and the stable-key worker has one.](assets/drafts.png)
+
+### False success
+
+```text
+ACK    tool returned success
+REJECT brief.md is stale
+RETRY  request the brief again
+TOOL   publish-brief attempt 2
+ACK    tool returned success
+PASS   brief.md matches the current brief
+SAVED  publish-brief
+```
+
+A file can exist at the right path and still come from the wrong run. This lab compares the actual bytes to the expected issue. If the retry also fails to produce the current file, the worker exits without storing a completion checkpoint. [Walkthrough](labs/05-false-done.md) · [Trust trace](examples/artifact-proof/stale-trust.log) · [Verification trace](examples/artifact-proof/stale-verify.log)
+
 ## Choose your path
 
 | I want to… | Start here | Then |
@@ -137,6 +153,7 @@ The key stays the same for retries of this operation. A new action gets a new ke
 | Stop a job and restart it myself | [Crash and resume](#crash-and-resume) | Change the interruption point |
 | Handle an unreliable model endpoint | [Rate-limit recovery](#honor-retry-after) | Add [output repair](#repair-invalid-output) |
 | Keep repeated tool calls from duplicating an action | [The duplicate draft](#the-duplicate-draft) | [Read the tool implementation](drafts.mjs) |
+| Check whether a tool really finished | [False success](#false-success) | [Read the evidence check](docs/architecture.md#artifact-evidence) |
 | Run the same comparison with my model | [Bring a model](#bring-a-model) | [Read the resulting report](#read-the-evidence) |
 
 ## Run replay
@@ -212,6 +229,6 @@ node scripts/verify-evidence.mjs
 node scripts/build-replay.mjs --check
 ```
 
-The evidence check reruns the four offline experiments and compares the reports, trace events, and output files. The replay check compares the standalone HTML with the reports and traces it embeds.
+The evidence check reruns the five offline experiments and compares the reports, trace events, and output files. The replay check compares the standalone HTML with the reports and traces it embeds.
 
 [Project structure and design](docs/architecture.md) · [How to contribute a lab](CONTRIBUTING.md)

@@ -6,6 +6,7 @@ $assetPath = Join-Path $repo 'assets'
 New-Item -ItemType Directory -Force -Path $assetPath | Out-Null
 $report = Get-Content -Raw -LiteralPath (Join-Path $repo 'examples/report.json') | ConvertFrom-Json
 $draftReport = Get-Content -Raw -LiteralPath (Join-Path $repo 'examples/duplicate-draft/report.json') | ConvertFrom-Json
+$artifactReport = Get-Content -Raw -LiteralPath (Join-Path $repo 'examples/artifact-proof/report.json') | ConvertFrom-Json
 
 $paper = '#f6eee4'
 $dim = '#bdb1a4'
@@ -247,7 +248,7 @@ Draw-Image 'drafts.png' 1480 429 {
     Write-Copy $g 'After the tool writes the draft, before SQLite records the action.' 218 391 22 $dim
 }
 
-Draw-Image 'lab-map.png' 1480 599 {
+Draw-Image 'lab-map.png' 1480 782 {
     param($g)
     $rateReport = Get-Content -Raw -LiteralPath (Join-Path $repo 'examples/rate-limit/report.json') | ConvertFrom-Json
     $repairReport = Get-Content -Raw -LiteralPath (Join-Path $repo 'examples/output-repair/report.json') | ConvertFrom-Json
@@ -255,7 +256,7 @@ Draw-Image 'lab-map.png' 1480 599 {
     $seconds = [int]$wait.Matches[0].Groups[1].Value / 1000
 
     Write-Copy $g 'LAB MAP / RECORDED OFFLINE RUNS' 68 33 19 $amber $mono -Bold
-    Write-Copy $g 'Four ways a run can fail' 65 66 56 $paper $sans -Bold
+    Write-Copy $g 'Five ways a run can fail' 65 66 56 $paper $sans -Bold
     Write-Copy $g 'Each lab changes one condition and checks the output.' 69 136 25 $dim
 
     $cards = @(
@@ -271,13 +272,45 @@ Draw-Image 'lab-map.png' 1480 599 {
         @{ X = 752; Y = 378; Fault = '04  TOOL REPLAY'; Name = 'The duplicate draft'
            Result = "$($draftReport.unkeyed.draftsAfterRestart) drafts unkeyed, $($draftReport.idempotent.draftsAfterRestart) with a stable key"
            Command = 'duplicate-draft' }
+        @{ X = 69; Y = 565; Width = 1341; Fault = '05  FALSE SUCCESS'; Name = 'Verify the output file'
+           Result = 'Missing and stale outputs caught before the checkpoint'
+           Command = 'artifact-proof' }
     )
     foreach ($card in $cards) {
-        Draw-Panel $g $card.X $card.Y 658 170 14 '#241f1b' '#584337'
+        $width = if ($card.Width) { $card.Width } else { 658 }
+        Draw-Panel $g $card.X $card.Y $width 170 14 '#241f1b' '#584337'
         Write-Copy $g $card.Fault ($card.X + 23) ($card.Y + 14) 17 $amber $mono -Bold
         Write-Copy $g $card.Name ($card.X + 22) ($card.Y + 42) 32 $paper $sans -Bold
         Write-Copy $g $card.Result ($card.X + 23) ($card.Y + 89) 22 $green $sans -Bold
-        Draw-Rule $g ($card.X + 23) ($card.Y + 122) ($card.X + 635) ($card.Y + 122) '#4c3b31'
+        Draw-Rule $g ($card.X + 23) ($card.Y + 122) ($card.X + $width - 23) ($card.Y + 122) '#4c3b31'
         Write-Copy $g "node lab.mjs lab $($card.Command)" ($card.X + 23) ($card.Y + 135) 20 $dim $mono
     }
+}
+
+Draw-Image 'artifact-proof.png' 1480 435 {
+    param($g)
+    Write-Copy $g 'ARTIFACT LAB / CHECKING WHAT REACHED DISK' 68 36 19 $amber $mono -Bold
+    Write-Copy $g 'The tool said success.' 65 70 56 $paper $sans -Bold
+    Write-Copy $g 'The worker still has to read the file before saving completion.' 69 143 25 $dim
+
+    $cases = $artifactReport.cases
+    $panels = @(
+        @{ X = 68; Title = 'TRUST THE REPLY'; Color = $amber; Fill = '#2e251f'; Edge = '#594135'
+           Rows = @("Missing case   $($cases.missing.trust.artifact) file", "Stale case     $($cases.stale.trust.artifact) file")
+           Footer = "$($cases.missing.trust.toolCalls) call per case" }
+        @{ X = 754; Title = 'VERIFY THE FILE'; Color = $green; Fill = '#222e25'; Edge = '#49604d'
+           Rows = @("Missing case   $($cases.missing.verify.artifact) file", "Stale case     $($cases.stale.verify.artifact) file")
+           Footer = "$($cases.missing.verify.toolCalls) calls per case" }
+    )
+    foreach ($panel in $panels) {
+        Draw-Panel $g $panel.X 194 658 162 14 $panel.Fill $panel.Edge
+        Write-Copy $g $panel.Title ($panel.X + 23) 211 21 $panel.Color $mono -Bold
+        Write-Copy $g $panel.Rows[0] ($panel.X + 23) 253 22 $paper $mono
+        Write-Copy $g $panel.Rows[1] ($panel.X + 23) 286 22 $paper $mono
+        Write-Copy $g $panel.Footer ($panel.X + 23) 324 18 $dim $mono
+    }
+
+    Draw-Rule $g 69 377 1412 377 '#524338'
+    Write-Copy $g 'CHECKPOINT' 69 395 18 $green $mono -Bold
+    Write-Copy $g 'Verified runs save completion after the current brief is on disk.' 207 391 22 $dim
 }

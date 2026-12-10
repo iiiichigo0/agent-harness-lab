@@ -4,6 +4,7 @@ import { join, resolve, sep } from 'node:path';
 import { sources, verifyDigest } from './digest.mjs';
 import { faultCases } from './recovery.mjs';
 import { draftKillMessage, draftModes, readDrafts } from './drafts.mjs';
+import { artifactFile, artifactModes, inspectArtifact } from './artifact.mjs';
 
 export async function captureWorker(script, args, logPath) {
   const child = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
@@ -112,4 +113,43 @@ export async function runDuplicateDraftLab(root, script, log) {
   log(`idempotent  ${report.idempotent.draftsAfterKill} -> ${report.idempotent.draftsAfterRestart} draft`);
   log('PASS  Both workers retried the tool. Only the unkeyed run created a duplicate.');
   log(`Drafts and traces: ${directory}`);
+}
+
+export async function runArtifactProofLab(root, script, log) {
+  const parent = resolve(root);
+  await mkdir(parent, { recursive: true });
+  const directory = await mkdtemp(parent + sep + 'run-');
+  const report = { lab: 'artifact-proof', expectedFile: artifactFile, cases: {} };
+
+  for (const fault of ['missing', 'stale']) {
+    const comparison = {};
+    for (const mode of artifactModes) {
+      const output = join(directory, `${fault}-${mode}`);
+      const child = await captureWorker(script, ['artifact', '--mode', mode, '--fault', fault, '--out', output],
+        join(directory, `${fault}-${mode}.log`));
+      if (child.status !== 0) {
+        throw new Error(`${fault} ${mode} worker failed.\n${child.stderr || child.stdout}`);
+      }
+
+      const path = join(output, artifactFile);
+      const state = await inspectArtifact(path);
+      const toolCalls = child.stdout.split('\n').filter((line) => line.startsWith('TOOL ')).length;
+      const reportedDone = /^DONE /mu.test(child.stdout);
+      const checkpointCommitted = /^SAVED /mu.test(child.stdout);
+      const checked = mode === 'verify';
+      if (!reportedDone || !checkpointCommitted || state !== (checked ? 'current' : fault)
+          || toolCalls !== (checked ? 2 : 1)) {
+        throw new Error(`Unexpected artifact evidence in the ${fault} ${mode} run.`);
+      }
+      comparison[mode] = { toolCalls, reportedDone, checkpointCommitted, artifact: state };
+      if (fault === 'stale') {
+        await copyFile(path, join(directory, checked ? 'verified-brief.md' : 'stale-brief.md'));
+      }
+    }
+    report.cases[fault] = comparison;
+    log(`${fault.padEnd(8)} trust: DONE with ${comparison.trust.artifact} file · verify: DONE with ${comparison.verify.artifact} file after one retry`);
+  }
+  await writeFile(join(directory, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+  log('PASS  The evidence check caught both false acknowledgments.');
+  log(`Reports and artifacts: ${directory}`);
 }

@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { writeAtomically } from './files.mjs';
 
 export const sources = JSON.parse(
   await readFile(new URL('./fixtures/dispatches.json', import.meta.url), 'utf8'),
@@ -69,16 +69,6 @@ function renderDigest(entries) {
     lines.push(`## ${title}`, '', plainText, '', `[Source](${url})`, '');
   }
   return lines.join('\n');
-}
-
-async function writeAtomically(path, content) {
-  const temporary = join(dirname(path), `.${randomUUID()}.tmp`);
-  try {
-    await writeFile(temporary, content, { encoding: 'utf8', flag: 'wx' });
-    await rename(temporary, path);
-  } finally {
-    await rm(temporary, { force: true });
-  }
 }
 
 export async function publishDigest(directory, entries) {

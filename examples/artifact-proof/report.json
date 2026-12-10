@@ -1,0 +1,34 @@
+{
+  "lab": "artifact-proof",
+  "expectedFile": "brief.md",
+  "cases": {
+    "missing": {
+      "trust": {
+        "toolCalls": 1,
+        "reportedDone": true,
+        "checkpointCommitted": true,
+        "artifact": "missing"
+      },
+      "verify": {
+        "toolCalls": 2,
+        "reportedDone": true,
+        "checkpointCommitted": true,
+        "artifact": "current"
+      }
+    },
+    "stale": {
+      "trust": {
+        "toolCalls": 1,
+        "reportedDone": true,
+        "checkpointCommitted": true,
+        "artifact": "stale"
+      },
+      "verify": {
+        "toolCalls": 2,
+        "reportedDone": true,
+        "checkpointCommitted": true,
+        "artifact": "current"
+      }
+    }
+  }
+}

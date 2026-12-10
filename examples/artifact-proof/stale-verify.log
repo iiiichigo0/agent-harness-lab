@@ -1,0 +1,9 @@
+TOOL   publish-brief attempt 1
+ACK    tool returned success
+REJECT brief.md is stale
+RETRY  request the brief again
+TOOL   publish-brief attempt 2
+ACK    tool returned success
+PASS   brief.md matches the current brief
+SAVED  publish-brief
+DONE   publish-brief

@@ -30,6 +30,12 @@ The [duplicate-draft lab](../labs/04-duplicate-draft.md) places two persistence 
 
 Once the worker commits the checkpoint, it can skip the tool on later runs. Before that commit, repeat calls are possible and the destination determines whether another artifact is created.
 
+## Artifact evidence
+
+The [false-success lab](../labs/05-false-done.md) treats the tool acknowledgment and the file on disk as separate evidence. Its verifier reads `brief.md` and checks the bytes against the expected issue. A missing file and a previous issue both trigger the same single-retry budget.
+
+The worker records completion after the check passes. If neither attempt produces the right file, the SQLite transaction rolls back. A later run with an existing checkpoint rechecks the file before reporting verified completion.
+
 ## Recovery
 
 [`recovery.mjs`](../recovery.mjs) shares a single extra attempt per source across two recovery paths.
