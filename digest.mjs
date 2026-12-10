@@ -88,8 +88,8 @@ export async function publishDigest(directory, entries) {
   await writeAtomically(join(directory, 'digest.json'), JSON.stringify(entries, null, 2) + '\n');
 }
 
-export function createBackend({ model, baseUrl, apiKey }) {
-  if (!model && !baseUrl) {
+export function createBackend({ model, baseUrl, apiKey, onResponse }) {
+  if (model === undefined && baseUrl === undefined) {
     return {
       identity: 'offline-stub',
       summarize: (source) => source.demoSummary,
@@ -136,6 +136,9 @@ export function createBackend({ model, baseUrl, apiKey }) {
         throw new ModelHttpError(response.status, source.id, response.headers.get('retry-after'));
       }
       const payload = await response.json();
+      if (typeof payload.model === 'string' && payload.model.length <= 200) {
+        onResponse?.(payload.model);
+      }
       const content = payload.choices?.[0]?.message?.content;
       return typeof content === 'string' ? content.trim() : content;
     },

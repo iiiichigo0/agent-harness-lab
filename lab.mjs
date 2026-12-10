@@ -6,17 +6,19 @@ import { parseArgs } from 'node:util';
 import { openCheckpoints, runFingerprint } from './checkpoints.mjs';
 import { createBackend, publishDigest, sources, verifyDigest } from './digest.mjs';
 import { faultCases, injectFault, summarizeSource } from './recovery.mjs';
-import { captureWorker, runFaultLab } from './experiments.mjs';
+import { draftModes, runDraft } from './drafts.mjs';
+import { captureWorker, runDuplicateDraftLab, runFaultLab, wasKilledAt } from './experiments.mjs';
 
 const script = fileURLToPath(import.meta.url);
 const log = (line) => writeSync(1, line + '\n');
 const usage = `Agent Harness Lab
 
-  node lab.mjs demo [--out .runs/demo]
-  node lab.mjs lab checkpoint|rate-limit|output-repair|all [--out .runs/labs]
+  node lab.mjs demo [--out .runs/demo] [--model ID --base-url URL]
+  node lab.mjs lab checkpoint|rate-limit|output-repair|duplicate-draft|all [--out .runs/labs]
   node lab.mjs run --mode baseline|checkpoint --out DIR [--interrupt-after N]
                    [--recover] [--fault rate-limit|output-repair] [--model ID --base-url URL]
   node lab.mjs verify PATH_TO_DIGEST_JSON
+  node lab.mjs draft --mode unkeyed|idempotent --out DIR [--interrupt-after-create]
 
 The default backend is an offline stub. A model endpoint is used only when requested.`;
 
@@ -45,6 +47,7 @@ async function run(args) {
     model: values.model,
     baseUrl: values['base-url'],
     apiKey: process.env.HARNESS_API_KEY,
+    onResponse: (model) => log(`PROVIDER ${JSON.stringify(model)}`),
   });
   const backend = values.fault ? injectFault(selected, values.fault, log) : selected;
   const directory = resolve(values.out);
@@ -85,34 +88,43 @@ async function run(args) {
 async function demo(args) {
   const { values } = parseArgs({
     args,
-    options: { out: { type: 'string', default: '.runs/demo' } },
+    options: {
+      out: { type: 'string', default: '.runs/demo' },
+      model: { type: 'string' },
+      'base-url': { type: 'string' },
+    },
   });
+  const backend = createBackend({
+    model: values.model, baseUrl: values['base-url'], apiKey: process.env.HARNESS_API_KEY,
+  });
+  const live = backend.identity !== 'offline-stub';
   const root = resolve(values.out);
   await mkdir(root, { recursive: true });
   const directory = await mkdtemp(root + sep + 'run-');
   const comparison = {};
   const outputs = [];
+  const reportedModels = new Set();
   const interruptAfter = Math.floor(sources.length / 2);
 
   for (const mode of ['baseline', 'checkpoint']) {
     const output = join(directory, mode);
     const attempt = async (interrupted) => {
-      const options = ['--mode', mode, '--out', output];
+      const options = ['run', '--mode', mode, '--out', output];
+      if (live) options.push('--model', values.model, '--base-url', values['base-url']);
       if (interrupted) options.push('--interrupt-after', String(interruptAfter));
       const label = interrupted ? 'interrupted' : 'restart';
       const child = await captureWorker(script, options, join(directory, `${mode}-${label}.log`));
 
-      // Windows reports a self-inflicted SIGKILL as exit status 1.
-      const windowsKill = process.platform === 'win32' && child.status === 1
-        && !child.stderr.includes('kill ');
-      const reachedKill = child.stdout.trimEnd().endsWith(`KILL   after ${interruptAfter} completed sources`);
       const expected = interrupted
-        ? reachedKill && (child.signal === 'SIGKILL' || windowsKill)
+        ? wasKilledAt(child, `KILL   after ${interruptAfter} completed sources`)
         : child.status === 0;
       if (!expected) {
         throw new Error(`${mode} ${label} failed (status ${child.status}, signal ${child.signal}).\n${child.stderr || child.stdout}`);
       }
       const lines = child.stdout.split('\n');
+      for (const line of lines) {
+        if (line.startsWith('PROVIDER ')) reportedModels.add(JSON.parse(line.slice('PROVIDER '.length)));
+      }
       return {
         calls: lines.filter((line) => line.startsWith('MODEL  ')).length,
         reused: lines.filter((line) => line.startsWith('REUSE  ')).length,
@@ -131,14 +143,19 @@ async function demo(args) {
   }
 
   const report = {
-    backend: 'offline-stub',
+    backend: live ? 'chat-completions' : 'offline-stub',
+    ...(live && {
+      requestedModel: values.model,
+      reportedModels: [...reportedModels].sort(),
+      nodeVersion: process.version,
+    }),
     sourceCount: sources.length,
     sourcesBeforeKill: interruptAfter,
     ...comparison,
     digestsMatch: outputs[0].equals(outputs[1]),
   };
   await writeFile(join(directory, 'report.json'), JSON.stringify(report, null, 2) + '\n', 'utf8');
-  if (!report.digestsMatch) throw new Error('The offline demo produced different digests.');
+  if (!live && !report.digestsMatch) throw new Error('The offline demo produced different digests.');
 
   log(`Killed both runs after ${interruptAfter}/${sources.length} sources.`);
   log('');
@@ -148,7 +165,12 @@ async function demo(args) {
   }
   log('');
   log(`Checkpoint reused ${report.checkpoint.reusedAfterRestart} completed sources.`);
-  log(`PASS  Both digests match. All ${sources.length} sources verified.`);
+  if (live) {
+    log(`Requested model: ${values.model}`);
+    log(`PASS  Both digests cover all ${sources.length} sources. Byte-for-byte match: ${report.digestsMatch ? 'yes' : 'no'}.`);
+  } else {
+    log(`PASS  Both digests match. All ${sources.length} sources verified.`);
+  }
   log(`Logs and digests: ${directory}`);
 }
 
@@ -160,6 +182,21 @@ async function verify(args) {
   log(`PASS   ${digest.length}/${sources.length} sources verified`);
 }
 
+async function draft(args) {
+  const { values } = parseArgs({
+    args,
+    options: {
+      mode: { type: 'string' },
+      out: { type: 'string' },
+      'interrupt-after-create': { type: 'boolean' },
+    },
+  });
+  if (!draftModes.includes(values.mode) || !values.out) {
+    throw new Error('draft requires --mode unkeyed|idempotent and --out DIR.');
+  }
+  await runDraft(resolve(values.out), { mode: values.mode, interrupt: values['interrupt-after-create'], log });
+}
+
 async function lab(args) {
   const { positionals, values } = parseArgs({
     args,
@@ -167,7 +204,7 @@ async function lab(args) {
     options: { out: { type: 'string', default: '.runs/labs' } },
   });
   const [name] = positionals;
-  const available = ['checkpoint', ...faultCases.keys()];
+  const available = ['checkpoint', ...faultCases.keys(), 'duplicate-draft'];
   if (positionals.length !== 1 || (name !== 'all' && !available.includes(name))) {
     throw new Error(`Choose one lab: ${available.join(', ')}, or all.`);
   }
@@ -177,6 +214,8 @@ async function lab(args) {
     if (name === 'all') log(`\n== ${scenario} ==`);
     if (scenario === 'checkpoint') {
       await demo(['--out', directory]);
+    } else if (scenario === 'duplicate-draft') {
+      await runDuplicateDraftLab(directory, script, log);
     } else {
       await runFaultLab(scenario, directory, script, log);
     }
@@ -189,6 +228,7 @@ try {
   else if (command === 'demo') await demo(args);
   else if (command === 'lab') await lab(args);
   else if (command === 'run') await run(args);
+  else if (command === 'draft') await draft(args);
   else if (command === 'verify') await verify(args);
   else throw new Error(`Unknown command: ${command}\n\n${usage}`);
 } catch (error) {

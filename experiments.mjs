@@ -1,14 +1,22 @@
 import { spawnSync } from 'node:child_process';
-import { access, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { sources, verifyDigest } from './digest.mjs';
 import { faultCases } from './recovery.mjs';
+import { draftKillMessage, draftModes, readDrafts } from './drafts.mjs';
 
 export async function captureWorker(script, args, logPath) {
-  const child = spawnSync(process.execPath, [script, 'run', ...args], { encoding: 'utf8' });
+  const child = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
   if (child.error) throw child.error;
   await writeFile(logPath, child.stdout + child.stderr, 'utf8');
   return child;
+}
+
+export function wasKilledAt(child, marker) {
+  // Windows reports a self-inflicted SIGKILL as exit status 1.
+  const windowsKill = process.platform === 'win32' && child.status === 1
+    && !child.stderr.includes('kill ');
+  return child.stdout.trimEnd().endsWith(marker) && (child.signal === 'SIGKILL' || windowsKill);
 }
 
 export async function runFaultLab(name, root, script, log) {
@@ -20,7 +28,7 @@ export async function runFaultLab(name, root, script, log) {
 
   for (const policy of ['strict', 'recover']) {
     const output = join(directory, policy);
-    const args = ['--mode', 'checkpoint', '--out', output, '--fault', name];
+    const args = ['run', '--mode', 'checkpoint', '--out', output, '--fault', name];
     if (policy === 'recover') args.push('--recover');
     const child = await captureWorker(script, args, join(directory, `${policy}.log`));
     const events = child.stdout.split('\n');
@@ -56,4 +64,52 @@ export async function runFaultLab(name, root, script, log) {
   log(`strict   stopped after ${report.strict.savedEntries}/${sources.length} sources`);
   log(`recover  verified ${report.recover.savedEntries}/${sources.length} sources after one ${fault.recoveryEvent === 'WAIT' ? 'retry' : 'repair'}`);
   log(`Logs and digests: ${directory}`);
+}
+
+export async function runDuplicateDraftLab(root, script, log) {
+  const parent = resolve(root);
+  await mkdir(parent, { recursive: true });
+  const directory = await mkdtemp(parent + sep + 'run-');
+  const report = { lab: 'duplicate-draft', destination: 'local-markdown-files' };
+  let canonicalDraft;
+
+  for (const mode of draftModes) {
+    const output = join(directory, mode);
+    const args = ['draft', '--mode', mode, '--out', output];
+    const interrupted = await captureWorker(
+      script, [...args, '--interrupt-after-create'], join(directory, `${mode}-interrupted.log`),
+    );
+    if (!wasKilledAt(interrupted, draftKillMessage)) {
+      throw new Error(`${mode} draft worker missed the interruption.\n${interrupted.stderr || interrupted.stdout}`);
+    }
+    const before = await readDrafts(output);
+    const restart = await captureWorker(script, args, join(directory, `${mode}-restart.log`));
+    if (restart.status !== 0 || !restart.stdout.startsWith('TOOL   create-draft ')) {
+      throw new Error(`${mode} draft worker did not retry the action.\n${restart.stderr || restart.stdout}`);
+    }
+    const after = await readDrafts(output);
+    const reusedDraft = /^FOUND  /mu.test(restart.stdout);
+    const keyed = mode === 'idempotent';
+    if (before.length !== 1 || after.length !== (keyed ? 1 : 2)
+        || !after.includes(before[0]) || reusedDraft !== keyed) {
+      throw new Error(`Unexpected draft counts after restarting in ${mode} mode.`);
+    }
+    canonicalDraft ??= await readFile(before[0], 'utf8');
+    for (const file of after) {
+      if (await readFile(file, 'utf8') !== canonicalDraft) throw new Error('Drafts contain different payloads.');
+    }
+    if (keyed) await copyFile(after[0], join(directory, 'draft.md'));
+    report[mode] = {
+      draftsAfterKill: before.length,
+      draftsAfterRestart: after.length,
+      replayReusedDraft: reusedDraft,
+    };
+  }
+
+  await writeFile(join(directory, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+  log('Killed both workers after the draft existed and before its checkpoint.');
+  log(`unkeyed     ${report.unkeyed.draftsAfterKill} -> ${report.unkeyed.draftsAfterRestart} drafts`);
+  log(`idempotent  ${report.idempotent.draftsAfterKill} -> ${report.idempotent.draftsAfterRestart} draft`);
+  log('PASS  Both workers retried the tool. Only the unkeyed run created a duplicate.');
+  log(`Drafts and traces: ${directory}`);
 }

@@ -1,0 +1,8 @@
+.runs/
+node_modules/
+*.sqlite
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
+.env
+.env.*
