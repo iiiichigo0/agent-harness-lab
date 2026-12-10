@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Agent Harness Lab — Run replay</title>
+  <style>
+    :root {
+      --bg: #191816;
+      --panel: #211f1b;
+      --line: #443930;
+      --paper: #f5eadd;
+      --muted: #bfb0a2;
+      --coral: #f39b78;
+      --green: #bbdbb0;
+      --mono: Consolas, "SFMono-Regular", ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--paper);
+      background: radial-gradient(ellipse at 32% 0%, #29211c 0%, transparent 60%), var(--bg);
+      font: 16px/1.5 system-ui, "Segoe UI", sans-serif;
+    }
+    .wrap { width: min(1140px, calc(100% - 64px)); margin-inline: auto; }
+    .masthead {
+      min-height: 78px; display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 12px; padding-block: 14px; border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 670; }
+    .brand-mark {
+      width: 21px; height: 21px; border: 1px solid var(--coral); border-radius: 4px;
+      background: linear-gradient(140deg, #563327 0 50%, #362721 50%);
+      box-shadow: 3px 3px 0 #4a3429;
+    }
+    .provenance, .eyebrow, .stamp { font: 12px/1.4 var(--mono); letter-spacing: .075em; text-transform: uppercase; }
+    .provenance, .stamp { color: var(--muted); }
+    .intro { display: grid; grid-template-columns: 1fr minmax(295px, 360px); gap: clamp(32px, 7vw, 102px); padding-block: 49px 39px; align-items: end; }
+    .eyebrow { color: var(--coral); }
+    h1 { margin: 11px 0 15px; font-size: clamp(44px, 7.1vw, 87px); font-weight: 700; line-height: .99; letter-spacing: -.067em; }
+    h1 span { display: block; }
+    h1 span:last-child { color: var(--coral); }
+    .lede { max-width: 510px; margin: 0; color: var(--muted); font-size: 16px; }
+    .selector { align-self: end; }
+    .selector h2 { margin: 0 0 10px; font-size: 13px; font-weight: 560; color: var(--muted); }
+    .scenarios { display: grid; gap: 7px; }
+    button {
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+      font: inherit; min-height: 44px; border: 1px solid var(--line); border-radius: 8px;
+      padding: 9px 14px; background: #25211e; color: var(--paper);
+    }
+    button:hover { border-color: #90715b; background: #332a24; }
+    button:focus-visible { outline: 2px solid var(--coral); outline-offset: 3px; }
+    .scenarios button { justify-content: space-between; font-size: 14px; }
+    .scenarios button::after { content: "↗"; font: 15px var(--mono); color: var(--muted); }
+    .scenarios button[aria-pressed="true"] { border-color: #955e48; background: #34251e; color: #ffd2bd; }
+    .scenarios button[aria-pressed="true"]::after { color: var(--coral); }
+    .controls { border: 1px solid var(--line); border-radius: 12px; padding: 13px; background: #201e1a; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .primary { background: var(--coral); color: #231916; border-color: var(--coral); font-weight: 700; }
+    .primary:hover { background: #ffc1a5; }
+    .secondary, .reset { font-size: 14px; }
+    .reset { background: transparent; }
+    .phases { display: flex; gap: 0; list-style: none; margin: 0 0 0 auto; padding: 0; font: 12px var(--mono); color: var(--muted); }
+    .phases li { display: flex; align-items: center; gap: 7px; }
+    .phases li + li::before { content: "›"; color: #8e7b6e; margin: 0 6px; }
+    .phases li[aria-current="step"] { color: var(--coral); font-weight: bold; }
+    .status { margin: 10px 1px 0; padding: 10px 0 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+    .channels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+    .channel { border: 1px solid #634738; border-radius: 12px; overflow: hidden; background: var(--panel); }
+    .channel.keyed { border-color: #435344; }
+    .measurement { min-height: 110px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding: 15px 19px 13px; }
+    .measurement h2 { margin: 0 0 2px; font-size: 20px; letter-spacing: -.02em; }
+    .metric { margin: 0; color: var(--muted); font-size: 13px; }
+    .count { color: var(--coral); font: 700 64px/.94 var(--mono); letter-spacing: -.075em; }
+    .keyed .count { color: var(--green); }
+    .trace {
+      min-height: 100px; max-height: 280px; overflow: auto; list-style: none;
+      padding: 12px 18px; margin: 0; background: #151615; border-top: 1px solid var(--line);
+      font: 13px/1.6 var(--mono); color: var(--paper);
+    }
+    .trace li { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 5px; }
+    .trace .tag { color: var(--muted); font-weight: bold; }
+    .trace .good { color: var(--green); }
+    .trace .attention { color: var(--coral); }
+    .trace .detail { overflow-wrap: anywhere; }
+    .outcome { padding: 10px 18px; min-height: 42px; margin: 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+    .result { color: var(--paper); }
+    .footer { display: flex; justify-content: space-between; gap: 15px; margin-top: 25px; padding: 13px 0 28px; border-top: 1px solid var(--line); }
+    @media (max-width: 760px) {
+      .wrap { width: calc(100% - 32px); }
+      .intro { grid-template-columns: 1fr; gap: 23px; padding-block: 33px 24px; }
+      .scenarios { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .phases { margin: 7px 0 0; flex-basis: 100%; }
+      .channels { grid-template-columns: 1fr; }
+      .footer { flex-wrap: wrap; }
+    }
+    @media (max-width: 380px) {
+      .scenarios { grid-template-columns: 1fr; }
+      h1 { font-size: 42px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="masthead">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Agent Harness Lab</div>
+      <span class="provenance">Recorded CLI trace · Offline</span>
+    </header>
+    <main>
+      <section class="intro" aria-labelledby="headline">
+        <div>
+          <div class="eyebrow">Run replay</div>
+          <h1 id="headline"><span></span><span></span></h1>
+          <p class="lede" id="description"></p>
+        </div>
+        <div class="selector">
+          <h2 id="experiment-label">Choose an experiment</h2>
+          <div class="scenarios" id="scenarios" role="group" aria-labelledby="experiment-label"></div>
+        </div>
+      </section>
+      <section class="controls" aria-label="Replay controls">
+        <div class="toolbar">
+          <button type="button" id="advance" class="primary">Kill both workers</button>
+          <button type="button" id="play" class="secondary">Play sequence</button>
+          <button type="button" id="reset" class="reset">Reset</button>
+          <ol class="phases" aria-label="Replay phase">
+            <li aria-current="step">Before stop</li><li>Interrupted</li><li>Restarted</li>
+          </ol>
+        </div>
+        <p id="status" class="status" role="status"></p>
+      </section>
+      <div class="channels" id="channels">
+        <section class="channel" aria-labelledby="left-title">
+          <div class="measurement">
+            <div><h2 id="left-title"></h2><p class="metric"></p></div>
+            <span class="count"></span>
+          </div>
+          <ul class="trace" aria-label="First worker trace"></ul>
+          <p class="outcome"></p>
+        </section>
+        <section class="channel keyed" aria-labelledby="right-title">
+          <div class="measurement">
+            <div><h2 id="right-title"></h2><p class="metric"></p></div>
+            <span class="count"></span>
+          </div>
+          <ul class="trace" aria-label="Second worker trace"></ul>
+          <p class="outcome"></p>
+        </section>
+      </div>
+      <noscript><p>This replay needs JavaScript to step through the bundled traces.</p></noscript>
+    </main>
+    <footer class="footer">
+      <span class="stamp">Paired worker runs</span>
+      <span class="stamp">From the lab’s checked-in reports and logs</span>
+    </footer>
+  </div>
+  <!-- REPLAY_DATA -->
+  <script>
+    const comparisons = JSON.parse(document.querySelector('#replay-data').textContent);
+    const title = [...document.querySelectorAll('#headline span')];
+    const phases = [...document.querySelectorAll('.phases li')];
+    const panes = [...document.querySelectorAll('.channel')].map((pane) => ({
+      label: pane.querySelector('h2'),
+      metric: pane.querySelector('.metric'),
+      count: pane.querySelector('.count'),
+      trace: pane.querySelector('.trace'),
+      outcome: pane.querySelector('.outcome'),
+    }));
+    const description = document.querySelector('#description');
+    const status = document.querySelector('#status');
+    const advance = document.querySelector('#advance');
+    const play = document.querySelector('#play');
+    const scenarioGroup = document.querySelector('#scenarios');
+    const goodTags = new Set(['FOUND', 'REUSE', 'SAVED', 'PASS']);
+    const attentionTags = new Set(['CREATE', 'KILL']);
+    let selected = 0;
+    let phase = 0;
+    let timer = null;
+
+    const buttons = comparisons.map(({ label }, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.addEventListener('click', () => {
+        stop();
+        selected = index;
+        phase = 0;
+        render();
+      });
+      scenarioGroup.append(button);
+      return button;
+    });
+
+    function traceLine({ tag, detail }) {
+      const row = document.createElement('li');
+      const kind = document.createElement('span');
+      const message = document.createElement('span');
+      const tone = goodTags.has(tag) ? ' good' : attentionTags.has(tag) ? ' attention' : '';
+      kind.className = 'tag' + tone;
+      kind.textContent = tag;
+      message.className = 'detail';
+      message.textContent = detail;
+      row.append(kind, message);
+      return row;
+    }
+
+    function render() {
+      const comparison = comparisons[selected];
+      const [lead, accent] = comparison.headline.split('\n');
+      title[0].textContent = lead;
+      title[1].textContent = accent;
+      description.textContent = comparison.description;
+      status.textContent = comparison.status[phase];
+      advance.textContent = ['Kill both workers', 'Restart both workers', 'Replay from start'][phase];
+      play.textContent = timer === null ? 'Play sequence' : 'Pause';
+      buttons.forEach((button, index) => button.setAttribute('aria-pressed', String(index === selected)));
+      phases.forEach((item, index) => {
+        if (index === phase) item.setAttribute('aria-current', 'step');
+        else item.removeAttribute('aria-current');
+      });
+      for (const [index, track] of comparison.tracks.entries()) {
+        const pane = panes[index];
+        pane.label.textContent = track.label;
+        pane.metric.textContent = comparison.metric;
+        pane.count.textContent = phase === 2 ? track.after : track.before;
+        const lines = phase === 2 ? track.restarted
+          : phase === 1 ? track.interrupted : track.interrupted.slice(0, -1);
+        pane.trace.replaceChildren(...lines.map(traceLine));
+        pane.outcome.textContent = phase === 2 ? track.result
+          : phase === 1 ? 'Worker stopped' : 'Worker running';
+        pane.outcome.classList.toggle('result', phase === 2);
+      }
+    }
+
+    function stop() {
+      if (timer === null) return;
+      clearInterval(timer);
+      timer = null;
+    }
+
+    advance.addEventListener('click', () => {
+      stop();
+      phase = (phase + 1) % phases.length;
+      render();
+    });
+    play.addEventListener('click', () => {
+      if (timer !== null) {
+        stop();
+      } else {
+        if (phase === 2) phase = 0;
+        timer = setInterval(() => {
+          phase += 1;
+          if (phase === 2) stop();
+          render();
+        }, 1100);
+      }
+      render();
+    });
+    document.querySelector('#reset').addEventListener('click', () => {
+      stop();
+      phase = 0;
+      render();
+    });
+    render();
+  </script>
+</body>
+</html>

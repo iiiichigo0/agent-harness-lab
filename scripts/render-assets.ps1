@@ -5,6 +5,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $assetPath = Join-Path $repo 'assets'
 New-Item -ItemType Directory -Force -Path $assetPath | Out-Null
 $report = Get-Content -Raw -LiteralPath (Join-Path $repo 'examples/report.json') | ConvertFrom-Json
+$draftReport = Get-Content -Raw -LiteralPath (Join-Path $repo 'examples/duplicate-draft/report.json') | ConvertFrom-Json
 
 $paper = '#f6eee4'
 $dim = '#bdb1a4'
@@ -172,4 +173,111 @@ Draw-Image 'recovery.png' 1480 420 {
     Draw-Rule $g 69 363 1415 363 '#524338'
     Write-Copy $g 'MATCHED' 70 382 18 $green $mono -Bold
     Write-Copy $g 'Both workers published the same verified digest.' 174 379 22 $dim
+}
+
+Draw-Image 'workflow.png' 1480 483 {
+    param($g)
+    Write-Copy $g 'WORKER / ONE SOURCE AT A TIME' 68 43 20 $amber $mono -Bold
+    Write-Copy $g 'What survives a hard stop?' 66 76 52 $paper $sans -Bold
+
+    $stages = @(
+        @{ X = 69; Tag = '01 / MODEL'; Title = 'Request'; Detail = 'Send one dispatch.' }
+        @{ X = 524; Tag = '02 / CONTRACT'; Title = 'Validate'; Detail = 'Check the summary format.' }
+        @{ X = 979; Tag = '03 / SQLITE'; Title = 'Commit'; Detail = 'Save the accepted entry.' }
+    )
+    foreach ($stage in $stages) {
+        $committed = $stage.Tag -eq '03 / SQLITE'
+        $color = if ($committed) { $green } else { $amber }
+        $fill = if ($committed) { '#223027' } else { '#28241f' }
+        $edge = if ($committed) { '#4f6852' } else { '#614a3b' }
+        Draw-Panel $g $stage.X 169 430 131 13 $fill $edge
+        Write-Copy $g $stage.Tag ($stage.X + 22) 185 19 $color $mono -Bold
+        Write-Copy $g $stage.Title ($stage.X + 21) 212 32 $paper $sans -Bold
+        Write-Copy $g $stage.Detail ($stage.X + 22) 261 21 $dim
+    }
+    foreach ($x in @(499, 954)) {
+        Draw-Rule $g ($x + 4) 235 ($x + 19) 235 '#b78267'
+        Draw-Rule $g ($x + 12) 229 ($x + 19) 235 '#b78267'
+        Draw-Rule $g ($x + 12) 241 ($x + 19) 235 '#b78267'
+    }
+    Draw-Rule $g 979 315 1409 315 '#6d9474'
+    Draw-Rule $g 1194 305 1194 315 '#6d9474'
+    Write-Copy $g 'REUSED AFTER RESTART' 983 328 19 $green $mono -Bold
+    Write-Copy $g 'The next process reads this entry.' 982 359 21 $dim
+
+    Draw-Panel $g 69 323 885 108 12 '#352921' '#624637'
+    Write-Copy $g 'ONE EXTRA ATTEMPT' 91 340 18 $amber $mono -Bold
+    Write-Copy $g 'Temporary HTTP error' 91 371 20 $paper $sans -Bold
+    Write-Copy $g 'Wait and retry' 91 397 19 $dim
+    Draw-Rule $g 496 355 496 415 '#695044'
+    Write-Copy $g 'Invalid format' 519 371 20 $paper $sans -Bold
+    Write-Copy $g 'Ask for a corrected summary' 519 397 19 $dim
+}
+
+Draw-Image 'drafts.png' 1480 429 {
+    param($g)
+    Write-Copy $g 'DRAFT LAB / REPLAYING A TOOL CALL' 68 38 20 $amber $mono -Bold
+    Write-Copy $g 'One restart. Two drafts.' 66 72 56 $paper $sans -Bold
+    Write-Copy $g 'At the moment of the crash, each worker has already created one file.' 70 143 25 $dim
+
+    $panels = @(
+        @{ X = 68; Name = 'UNKEYED REPLAY'; Count = $draftReport.unkeyed.draftsAfterRestart; Tone = $amber
+           Fill = '#2e251f'; Edge = '#594135'; Detail = 'Creates a second draft.' }
+        @{ X = 754; Name = 'STABLE KEY REPLAY'; Count = $draftReport.idempotent.draftsAfterRestart; Tone = $green
+           Fill = '#222e25'; Edge = '#49604d'; Detail = 'Returns the existing draft.' }
+    )
+    foreach ($panel in $panels) {
+        Draw-Panel $g $panel.X 198 658 159 14 $panel.Fill $panel.Edge
+        Write-Copy $g $panel.Name ($panel.X + 24) 214 21 $panel.Tone $mono -Bold
+        $countLabel = if ($panel.Count -eq 1) { '1 draft' } else { "$($panel.Count) drafts" }
+        Write-Copy $g $countLabel ($panel.X + 22) 247 54 $paper $sans -Bold
+        Write-Copy $g $panel.Detail ($panel.X + 25) 316 22 $dim
+
+        for ($index = 0; $index -lt $panel.Count; $index++) {
+            $x = $panel.X + 474 + 76 * $index
+            Draw-Panel $g $x 236 55 74 7 $panel.Fill $panel.Tone
+            Draw-Rule $g ($x + 12) 258 ($x + 42) 258 $panel.Tone
+            Draw-Rule $g ($x + 12) 271 ($x + 42) 271 $panel.Tone
+            Draw-Rule $g ($x + 12) 284 ($x + 32) 284 $panel.Tone
+        }
+    }
+
+    Draw-Rule $g 69 378 1412 378 '#524338'
+    Write-Copy $g 'CRASH POINT' 70 394 18 $amber $mono -Bold
+    Write-Copy $g 'After the tool writes the draft, before SQLite records the action.' 218 391 22 $dim
+}
+
+Draw-Image 'lab-map.png' 1480 599 {
+    param($g)
+    $rateReport = Get-Content -Raw -LiteralPath (Join-Path $repo 'examples/rate-limit/report.json') | ConvertFrom-Json
+    $repairReport = Get-Content -Raw -LiteralPath (Join-Path $repo 'examples/output-repair/report.json') | ConvertFrom-Json
+    $wait = Select-String -LiteralPath (Join-Path $repo 'examples/rate-limit/recover.log') -Pattern '^WAIT.+ for (\d+) ms$'
+    $seconds = [int]$wait.Matches[0].Groups[1].Value / 1000
+
+    Write-Copy $g 'LAB MAP / RECORDED OFFLINE RUNS' 68 33 19 $amber $mono -Bold
+    Write-Copy $g 'Four ways a run can fail' 65 66 56 $paper $sans -Bold
+    Write-Copy $g 'Each lab changes one condition and checks the output.' 69 136 25 $dim
+
+    $cards = @(
+        @{ X = 69; Y = 191; Fault = '01  PROCESS KILL'; Name = 'Crash and resume'
+           Result = "$($report.baseline.callsAfterRestart) to $($report.checkpoint.callsAfterRestart) calls after restart"
+           Command = 'checkpoint' }
+        @{ X = 752; Y = 191; Fault = '02  HTTP 429'; Name = 'Honor Retry-After'
+           Result = "$seconds s wait, then $($rateReport.recover.savedEntries)/$($rateReport.sourceCount) sources saved"
+           Command = 'rate-limit' }
+        @{ X = 69; Y = 378; Fault = '03  MALFORMED REPLY'; Name = 'Repair invalid output'
+           Result = "$($repairReport.recover.recoveries) correction, then $($repairReport.recover.savedEntries)/$($repairReport.sourceCount) sources saved"
+           Command = 'output-repair' }
+        @{ X = 752; Y = 378; Fault = '04  TOOL REPLAY'; Name = 'The duplicate draft'
+           Result = "$($draftReport.unkeyed.draftsAfterRestart) drafts unkeyed, $($draftReport.idempotent.draftsAfterRestart) with a stable key"
+           Command = 'duplicate-draft' }
+    )
+    foreach ($card in $cards) {
+        Draw-Panel $g $card.X $card.Y 658 170 14 '#241f1b' '#584337'
+        Write-Copy $g $card.Fault ($card.X + 23) ($card.Y + 14) 17 $amber $mono -Bold
+        Write-Copy $g $card.Name ($card.X + 22) ($card.Y + 42) 32 $paper $sans -Bold
+        Write-Copy $g $card.Result ($card.X + 23) ($card.Y + 89) 22 $green $sans -Bold
+        Draw-Rule $g ($card.X + 23) ($card.Y + 122) ($card.X + 635) ($card.Y + 122) '#4c3b31'
+        Write-Copy $g "node lab.mjs lab $($card.Command)" ($card.X + 23) ($card.Y + 135) 20 $dim $mono
+    }
 }

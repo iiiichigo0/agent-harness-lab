@@ -16,6 +16,16 @@ Set `HARNESS_API_KEY` in the shell environment when the endpoint requires bearer
 
 ## Repeat the crash comparison
 
+The comparison command starts and restarts both workers with the same endpoint and model. It saves the requested ID, model identifiers returned by the endpoint when available, and the Node.js version in `report.json`.
+
+```sh
+node lab.mjs demo --model YOUR_MODEL_ID --base-url http://127.0.0.1:11434/v1 --out .runs/live-comparison
+```
+
+If you use a live model, both runs still go through the same structural verification. A difference in wording is reported through `digestsMatch` in the report. Read `callsAfterRestart` and `reusedAfterRestart` to compare the effect of the checkpoint.
+
+### Run the workers by hand
+
 Start and resume with the same `--out`, `--base-url`, and `--model`. The first command stops deliberately. Run the second as a separate command.
 
 ```sh
@@ -34,4 +44,4 @@ Repeat in a different directory with `--mode baseline` to compare. Live summarie
 | `--interrupt-after N` | `run` | Kill the worker after it completes N additional sources. |
 | `--recover` | `run` | Enable the bounded retry and repair path. |
 | `--fault rate-limit\|output-repair` | `run` with the offline backend | Inject one controlled failure. |
-| `--model ID --base-url URL` | `run` | Use a live model service. |
+| `--model ID --base-url URL` | `run`, `demo` | Use a live model service. |

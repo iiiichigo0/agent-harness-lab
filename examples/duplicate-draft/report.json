@@ -1,0 +1,14 @@
+{
+  "lab": "duplicate-draft",
+  "destination": "local-markdown-files",
+  "unkeyed": {
+    "draftsAfterKill": 1,
+    "draftsAfterRestart": 2,
+    "replayReusedDraft": false
+  },
+  "idempotent": {
+    "draftsAfterKill": 1,
+    "draftsAfterRestart": 1,
+    "replayReusedDraft": true
+  }
+}

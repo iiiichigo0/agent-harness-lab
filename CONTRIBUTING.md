@@ -14,6 +14,10 @@ node scripts/verify-evidence.mjs
 
 See [the report and artifact boundaries](docs/architecture.md#artifacts) and the [fixture descriptions](fixtures/README.md).
 
+## Rebuild the replay
+
+Edit [the viewer template](replay/viewer.html) for layout or interaction changes. Run `node scripts/build-replay.mjs` to bundle the checked-in evidence into the standalone [player](replay/index.html).
+
 ## Refresh the figures
 
 The header and crash diagram use the fixture counts and sample trace. Rebuild them on Windows with `pwsh -File scripts/render-assets.ps1` after updating the example artifacts.

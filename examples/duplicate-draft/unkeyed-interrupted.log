@@ -1,0 +1,3 @@
+TOOL   create-draft weekly-ai-brief
+CREATE weekly-ai-brief
+KILL   after draft creation, before checkpoint

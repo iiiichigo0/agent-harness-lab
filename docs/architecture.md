@@ -22,6 +22,14 @@ Each source ID has one slot in SQLite. The worker holds a write transaction whil
 
 A hard interruption leaves the completed transactions available to the next process. An unfinished transaction can be retried, including a remote call that has already reached the provider. The lab measures reuse of committed entries.
 
+## Tool side effects
+
+The [duplicate-draft lab](../labs/04-duplicate-draft.md) places two persistence boundaries around one operation. The tool publishes a Markdown file in its own local outbox. The worker records completion in SQLite only after the tool returns. A process kill between those steps leaves a draft on disk and an unfinished checkpoint.
+
+[`drafts.mjs`](../drafts.mjs) writes a draft into a staging directory before publishing that directory under the final ID. The idempotent mode uses one stable destination per operation. If that destination already contains the same draft, the tool returns the existing draft. If the body differs, it reports a conflict. The unkeyed mode uses a new ID for each call.
+
+Once the worker commits the checkpoint, it can skip the tool on later runs. Before that commit, repeat calls are possible and the destination determines whether another artifact is created.
+
 ## Recovery
 
 [`recovery.mjs`](../recovery.mjs) shares a single extra attempt per source across two recovery paths.
