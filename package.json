@@ -1,12 +1,13 @@
 {
   "name": "agent-harness-lab",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "A reproducible crash-and-resume lab for an AI workflow.",
+  "description": "Runnable failure drills for AI workflows. Kill, retry, repair, and verify.",
   "engines": { "node": ">=24" },
   "scripts": {
     "demo": "node lab.mjs demo",
+    "labs": "node lab.mjs lab all",
     "test": "node --test"
   }
 }

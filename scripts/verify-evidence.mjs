@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const repo = fileURLToPath(new URL('..', import.meta.url));
+const directory = await mkdtemp(join(tmpdir(), 'harness-lab-evidence-'));
+const expected = (name) => join(repo, 'examples', name);
+const readText = async (name) => (await readFile(name, 'utf8')).replaceAll('\r\n', '\n');
+const logEvents = (text) => text.split('\n').filter((line) => /^(MODEL |SAVED |DONE |KILL |REUSE |PASS |FAULT |WAIT |REPAIR |Model endpoint returned |Invalid summary for )/.test(line));
+
+async function compare(actual, reference) {
+  const content = await readText(actual);
+  const sample = await readText(expected(reference));
+  if (reference.endsWith('.log')) {
+    assert.deepEqual(logEvents(content), logEvents(sample), reference);
+  } else {
+    assert.equal(content, sample, reference);
+  }
+}
+
+try {
+  await promisify(execFile)(process.execPath, [
+    join(repo, 'lab.mjs'), 'lab', 'all', '--out', directory,
+  ]);
+
+  const cases = [
+    ['checkpoint', '', ['baseline-interrupted.log', 'baseline-restart.log', 'checkpoint-interrupted.log', 'checkpoint-restart.log']],
+    ['rate-limit', 'rate-limit', ['strict.log', 'recover.log']],
+    ['output-repair', 'output-repair', ['strict.log', 'recover.log']],
+  ];
+  for (const [name, exampleDirectory, logs] of cases) {
+    const root = join(directory, name);
+    const [run] = await readdir(root);
+    const path = join(root, run);
+    for (const file of [...logs, 'report.json']) {
+      await compare(join(path, file), join(exampleDirectory, file));
+    }
+    const outputs = name === 'checkpoint' ? ['baseline', 'checkpoint'] : ['recover'];
+    for (const output of outputs) {
+      await compare(join(path, output, 'digest.json'), 'digest.json');
+      await compare(join(path, output, 'digest.md'), 'digest.md');
+    }
+    console.log(`PASS  ${name}: reports, traces, and digests match a fresh run.`);
+  }
+} finally {
+  await rm(directory, { recursive: true, force: true, maxRetries: 2 });
+}

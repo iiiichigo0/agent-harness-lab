@@ -1,19 +1,21 @@
-import { spawnSync } from 'node:child_process';
 import { writeSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { openCheckpoints, runFingerprint } from './checkpoints.mjs';
-import { createBackend, digestEntry, publishDigest, sources, verifyDigest } from './digest.mjs';
+import { createBackend, publishDigest, sources, verifyDigest } from './digest.mjs';
+import { faultCases, injectFault, summarizeSource } from './recovery.mjs';
+import { captureWorker, runFaultLab } from './experiments.mjs';
 
 const script = fileURLToPath(import.meta.url);
 const log = (line) => writeSync(1, line + '\n');
 const usage = `Agent Harness Lab
 
   node lab.mjs demo [--out .runs/demo]
+  node lab.mjs lab checkpoint|rate-limit|output-repair|all [--out .runs/labs]
   node lab.mjs run --mode baseline|checkpoint --out DIR [--interrupt-after N]
-                   [--model ID --base-url URL]
+                   [--recover] [--fault rate-limit|output-repair] [--model ID --base-url URL]
   node lab.mjs verify PATH_TO_DIGEST_JSON
 
 The default backend is an offline stub. A model endpoint is used only when requested.`;
@@ -25,6 +27,8 @@ async function run(args) {
       mode: { type: 'string' },
       out: { type: 'string' },
       'interrupt-after': { type: 'string' },
+      recover: { type: 'boolean' },
+      fault: { type: 'string' },
       model: { type: 'string' },
       'base-url': { type: 'string' },
     },
@@ -37,11 +41,12 @@ async function run(args) {
     throw new Error(`--interrupt-after must be an integer from 1 to ${sources.length - 1}.`);
   }
 
-  const backend = createBackend({
+  const selected = createBackend({
     model: values.model,
     baseUrl: values['base-url'],
     apiKey: process.env.HARNESS_API_KEY,
   });
+  const backend = values.fault ? injectFault(selected, values.fault, log) : selected;
   const directory = resolve(values.out);
   await mkdir(directory, { recursive: true });
 
@@ -52,10 +57,7 @@ async function run(args) {
   let completedThisAttempt = 0;
   try {
     for (const source of sources) {
-      const summarize = async () => {
-        log(`MODEL  ${source.id}`);
-        return digestEntry(source, await backend.summarize(source));
-      };
+      const summarize = () => summarizeSource(source, backend, { recover: values.recover, log });
       const { entry, reused } = checkpoints
         ? await checkpoints.complete(source.id, summarize)
         : { entry: await summarize(), reused: false };
@@ -95,12 +97,10 @@ async function demo(args) {
   for (const mode of ['baseline', 'checkpoint']) {
     const output = join(directory, mode);
     const attempt = async (interrupted) => {
-      const options = ['run', '--mode', mode, '--out', output];
+      const options = ['--mode', mode, '--out', output];
       if (interrupted) options.push('--interrupt-after', String(interruptAfter));
-      const child = spawnSync(process.execPath, [script, ...options], { encoding: 'utf8' });
-      if (child.error) throw child.error;
       const label = interrupted ? 'interrupted' : 'restart';
-      await writeFile(join(directory, `${mode}-${label}.log`), child.stdout + child.stderr, 'utf8');
+      const child = await captureWorker(script, options, join(directory, `${mode}-${label}.log`));
 
       // Windows reports a self-inflicted SIGKILL as exit status 1.
       const windowsKill = process.platform === 'win32' && child.status === 1
@@ -160,10 +160,34 @@ async function verify(args) {
   log(`PASS   ${digest.length}/${sources.length} sources verified`);
 }
 
+async function lab(args) {
+  const { positionals, values } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { out: { type: 'string', default: '.runs/labs' } },
+  });
+  const [name] = positionals;
+  const available = ['checkpoint', ...faultCases.keys()];
+  if (positionals.length !== 1 || (name !== 'all' && !available.includes(name))) {
+    throw new Error(`Choose one lab: ${available.join(', ')}, or all.`);
+  }
+  const selected = name === 'all' ? available : [name];
+  for (const scenario of selected) {
+    const directory = join(values.out, scenario);
+    if (name === 'all') log(`\n== ${scenario} ==`);
+    if (scenario === 'checkpoint') {
+      await demo(['--out', directory]);
+    } else {
+      await runFaultLab(scenario, directory, script, log);
+    }
+  }
+}
+
 const [command, ...args] = process.argv.slice(2);
 try {
   if (!command || command === '--help' || command === '-h') log(usage);
   else if (command === 'demo') await demo(args);
+  else if (command === 'lab') await lab(args);
   else if (command === 'run') await run(args);
   else if (command === 'verify') await verify(args);
   else throw new Error(`Unknown command: ${command}\n\n${usage}`);

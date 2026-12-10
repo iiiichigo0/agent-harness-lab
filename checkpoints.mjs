@@ -23,7 +23,7 @@ export async function openCheckpoints(path, fingerprint) {
   };
 
   try {
-    database.exec('PRAGMA busy_timeout = 65000; PRAGMA synchronous = FULL;');
+    database.exec('PRAGMA busy_timeout = 100000; PRAGMA synchronous = FULL;');
     await transaction(() => {
       database.exec(`
         CREATE TABLE IF NOT EXISTS run (

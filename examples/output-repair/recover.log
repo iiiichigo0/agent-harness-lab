@@ -1,0 +1,16 @@
+MODEL  local-inference
+SAVED  local-inference
+MODEL  source-evals
+FAULT  source-evals  short summary
+REPAIR source-evals  invalid summary
+MODEL  source-evals
+SAVED  source-evals
+MODEL  tool-routing
+SAVED  tool-routing
+MODEL  browser-vision
+SAVED  browser-vision
+MODEL  audio-batch
+SAVED  audio-batch
+MODEL  structured-output
+SAVED  structured-output
+PASS   6/6 sources verified

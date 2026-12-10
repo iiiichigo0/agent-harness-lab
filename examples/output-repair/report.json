@@ -1,0 +1,17 @@
+{
+  "lab": "output-repair",
+  "backend": "offline-stub",
+  "sourceCount": 6,
+  "strict": {
+    "backendCalls": 2,
+    "savedEntries": 1,
+    "recoveries": 0,
+    "published": false
+  },
+  "recover": {
+    "backendCalls": 7,
+    "savedEntries": 6,
+    "recoveries": 1,
+    "published": true
+  }
+}

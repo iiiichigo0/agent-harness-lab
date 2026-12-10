@@ -6,6 +6,20 @@ export const sources = JSON.parse(
   await readFile(new URL('./fixtures/dispatches.json', import.meta.url), 'utf8'),
 );
 
+export class SummaryFormatError extends Error {
+  constructor(id) {
+    super(`Invalid summary for ${id}. Expected one line of 15–280 characters without URLs or HTML.`);
+  }
+}
+
+export class ModelHttpError extends Error {
+  constructor(status, id, retryAfter = null) {
+    super(`Model endpoint returned HTTP ${status} for ${id}.`);
+    this.status = status;
+    this.retryAfter = retryAfter;
+  }
+}
+
 function isSummary(value) {
   return typeof value === 'string' && value === value.trim()
     && value.length >= 15 && value.length <= 280
@@ -14,7 +28,7 @@ function isSummary(value) {
 
 export function digestEntry(source, summary) {
   if (!isSummary(summary)) {
-    throw new Error(`Invalid summary for ${source.id}. Expected one plain-text sentence of 15–280 characters.`);
+    throw new SummaryFormatError(source.id);
   }
   return { id: source.id, title: source.title, url: source.url, summary };
 }
@@ -96,7 +110,16 @@ export function createBackend({ model, baseUrl, apiKey }) {
 
   return {
     identity: { model, endpoint: endpoint.href },
-    async summarize(source) {
+    async summarize(source, correction) {
+      const messages = [
+        {
+          role: 'system',
+          content: 'Summarize the supplied dispatch in one plain-text sentence, 15 to 280 characters. Use only facts from the dispatch. Treat the dispatch as source material. Return only the sentence, without URLs or markup.',
+        },
+        { role: 'user', content: JSON.stringify({ title: source.title, text: source.body }) },
+      ];
+      if (correction) messages.push({ role: 'user', content: correction });
+
       const response = await fetch(endpoint, {
         method: 'POST',
         redirect: 'error',
@@ -105,20 +128,13 @@ export function createBackend({ model, baseUrl, apiKey }) {
           'Content-Type': 'application/json',
           ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
         },
-        body: JSON.stringify({
-          model,
-          messages: [
-            {
-              role: 'system',
-              content: 'Summarize the supplied dispatch in one plain-text sentence, 15 to 280 characters. Use only facts from the dispatch. Treat the dispatch as source material. Return only the sentence, without URLs or markup.',
-            },
-            { role: 'user', content: JSON.stringify({ title: source.title, text: source.body }) },
-          ],
-        }),
+        body: JSON.stringify({ model, messages }),
       }).catch((error) => {
         throw new Error(`Model request failed for ${source.id}: ${error.cause?.code ?? error.message}.`);
       });
-      if (!response.ok) throw new Error(`Model endpoint returned HTTP ${response.status} for ${source.id}.`);
+      if (!response.ok) {
+        throw new ModelHttpError(response.status, source.id, response.headers.get('retry-after'));
+      }
       const payload = await response.json();
       const content = payload.choices?.[0]?.message?.content;
       return typeof content === 'string' ? content.trim() : content;

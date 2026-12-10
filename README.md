@@ -1,49 +1,66 @@
-# Agent Harness Lab
+![Agent Harness Lab. Three runnable labs for AI workflows. A trace shows three completed steps being reused after a process restart.](assets/hero.png)
 
-Kill a digest agent halfway through its work. Restart it and see which steps it has to repeat.
+[Quickstart](#quickstart) · [Lab catalog](#lab-catalog) · [Results](#results) · [Bring a model](docs/model-endpoints.md) · [How it works](docs/architecture.md)
 
-```sh
-node lab.mjs demo
-```
+**Kill the worker. Rate-limit the backend. Return a malformed model reply.** Each lab runs the same six-source AI digest under two conditions and saves the traces, a machine-readable report, and the verified output.
 
-Requires Node.js 24+. The demo runs locally with a scripted backend, six fictional AI news dispatches, and no dependencies or API key. It kills both worker processes after their third source and restarts each in a new process.
+## Quickstart
 
-![The two interrupted runs side by side, followed by checkpoint recovery and verified output](examples/demo.gif)
-
-| Run | Calls before interruption | Calls after restart | Total |
-|---|---:|---:|---:|
-| In-memory baseline | 3 | 6 | 9 |
-| SQLite checkpoints | 3 | 3 | 6 |
-
-Both runs produced identical digests. See the [run report](examples/report.json), the baseline [interruption](examples/baseline-interrupted.log) and [restart](examples/baseline-restart.log), the checkpoint [interruption](examples/checkpoint-interrupted.log) and [restart](examples/checkpoint-restart.log), and the finished digest in [Markdown](examples/digest.md) or [JSON](examples/digest.json).
-
-## Run each step
-
-Use a fresh output directory for a new experiment. Use the same directory to restart it.
+Run this from the repository root with **Node.js 24 or later**.
 
 ```sh
-node lab.mjs run --mode checkpoint --out .runs/manual --interrupt-after 3
-node lab.mjs run --mode checkpoint --out .runs/manual
-node lab.mjs verify .runs/manual/digest.json
+node lab.mjs lab all
 ```
 
-The first command ends with a deliberate process kill. Run the second command as a separate invocation. It should print three `REUSE` lines before it asks the backend to summarize the remaining sources. To try the baseline, run the same sequence with `--mode baseline` and a separate output directory.
+The bundled offline backend uses fictional news dispatches, so everyone can reproduce the same comparison without an API key. Each run prints its output directory under `.runs/labs/`.
 
-## Bring a model
+## Lab catalog
 
-Pass a model ID and the base URL of a running endpoint that implements [Chat Completions](https://developers.openai.com/api/reference/chat-completions/overview/). The example assumes a compatible local endpoint on port 11434. Set `HARNESS_API_KEY` in your environment if your endpoint requires a key.
+| If you want to see… | Run | Open the lab |
+| --- | --- | --- |
+| What the next process remembers after a hard kill | `node lab.mjs lab checkpoint` | [01 · Crash and resume](labs/01-crash-and-resume.md) |
+| How a worker recovers from a temporary 429 | `node lab.mjs lab rate-limit` | [02 · Honor Retry-After](labs/02-rate-limit.md) |
+| Whether malformed output can reach the final file | `node lab.mjs lab output-repair` | [03 · Repair invalid output](labs/03-output-repair.md) |
+
+Every lab has a manual walkthrough, an expected trace, and a way to change the experiment. Start with [the finished digest](examples/digest.md) if you want to see what the worker produces.
+
+## Results
+
+![The baseline repeats the three completed sources and then processes three more. The checkpointed worker reuses the first three and calls the backend only for the last three. Both digests match.](assets/recovery.png)
+
+| Lab | First condition | Second condition | Evidence |
+| --- | --- | --- | --- |
+| Crash and resume | In-memory worker makes **6 calls** after restart | SQLite worker makes **3 calls** and reuses 3 entries | [Report](examples/report.json) · [Trace](examples/checkpoint-restart.log) |
+| Rate limit | Strict worker stops after **1/6** sources | Worker waits **1 second**, retries once, and publishes **6/6** sources | [Report](examples/rate-limit/report.json) · [Trace](examples/rate-limit/recover.log) |
+| Output repair | Strict worker rejects a short answer and stops after **1/6** sources | Worker requests one correction and publishes **6/6** sources | [Report](examples/output-repair/report.json) · [Trace](examples/output-repair/recover.log) |
+
+These are backend call counts from the included fixture, with failures injected by the lab. The matching digests in the crash experiment demonstrate recovery of completed work. With a live model, you can repeat the experiment and compare calls, saved steps, and verification results.
+
+## What the harness does
+
+1. **Validate each response.** Check the summary format and attach the title and source URL from the input.
+2. **Commit completed work.** The checkpoint worker saves each accepted entry in SQLite before moving on.
+3. **Recover within a limit.** With recovery enabled, the worker can retry one temporary HTTP error or request one correction after a format error.
+4. **Verify the final digest.** Check all required sources, duplicates, exact links, and summary format before publishing Markdown and JSON.
+
+See [checkpoint boundaries, retry policy, and verification](docs/architecture.md) for what those guarantees cover.
+
+## Use your own model
+
+The same worker accepts a local or hosted Chat Completions endpoint. Keep the endpoint, model ID, and run directory the same when resuming a checkpoint.
 
 ```sh
-node lab.mjs run --mode checkpoint --out .runs/local --model YOUR_MODEL_ID --base-url http://127.0.0.1:11434/v1 --interrupt-after 3
-node lab.mjs run --mode checkpoint --out .runs/local --model YOUR_MODEL_ID --base-url http://127.0.0.1:11434/v1
+node lab.mjs run --mode checkpoint --recover --out .runs/live --model YOUR_MODEL_ID --base-url http://127.0.0.1:11434/v1
 ```
 
-The endpoint receives the bundled dispatch titles and text. To compare modes with a live model, pass the same endpoint and model to both and compare call counts and validation results. Wording can vary across live runs.
+[Model setup and command reference](docs/model-endpoints.md) · [Contributing a new lab](CONTRIBUTING.md)
 
-## What survives a crash
+## Verify it yourself
 
-1. The worker asks the backend for one summary per source. It checks the response format and attaches the original title and URL from the input.
-2. The checkpoint mode commits each validated entry to SQLite before moving on. On restart it reuses committed entries from the same model and input. Uncommitted work is retried, which can include a request an upstream provider already processed.
-3. Before writing the JSON and Markdown, the verifier checks source coverage, uniqueness, title and URL matches, and summary format. Its citation checks compare entries to the local input fixture. The summary text remains the model's output.
+```sh
+node lab.mjs verify examples/digest.json
+node --test
+node scripts/verify-evidence.mjs
+```
 
-The `demo` command saves both logs and digests along with the comparison report under `.runs/demo/`. Run `node --test` for the process interruption, validation, and simulated API error checks.
+The tests cover hard interruption, workers sharing a checkpoint, a simulated upstream failure, retry limits, output repair, and final digest validation. The evidence check reruns the labs and compares their reports, traces, and digests to the examples in the repo.
