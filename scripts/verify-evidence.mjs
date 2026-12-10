@@ -23,7 +23,8 @@ async function compare(actual, reference) {
 }
 
 try {
-  await promisify(execFile)(process.execPath, [
+  const invoke = promisify(execFile);
+  await invoke(process.execPath, [
     join(repo, 'lab.mjs'), 'lab', 'all', '--out', directory,
   ]);
 
@@ -47,6 +48,16 @@ try {
     }
     console.log(`PASS  ${name}: reports, traces, and output files match a fresh run.`);
   }
+
+  const customRoot = join(directory, 'custom-input');
+  await invoke(process.execPath, [
+    join(repo, 'lab.mjs'), 'demo', '--input', expected('custom-sources.json'), '--out', customRoot,
+  ]);
+  const [name] = await readdir(customRoot);
+  const custom = join(customRoot, name);
+  await compare(join(custom, 'report.json'), 'custom-input-report.json');
+  await compare(join(custom, 'sources.json'), 'custom-sources.json');
+  console.log('PASS  custom-input: the report and source snapshot match a fresh run.');
 } finally {
   await rm(directory, { recursive: true, force: true, maxRetries: 2 });
 }

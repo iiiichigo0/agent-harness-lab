@@ -4,7 +4,7 @@ import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { openCheckpoints, runFingerprint } from './checkpoints.mjs';
-import { createBackend, publishDigest, sources, verifyDigest } from './digest.mjs';
+import { createBackend, loadSources, publishDigest, verifyDigest } from './digest.mjs';
 import { faultCases, injectFault, summarizeSource } from './recovery.mjs';
 import { draftModes, runDraft } from './drafts.mjs';
 import { artifactFaults, artifactModes, runArtifact } from './artifact.mjs';
@@ -14,11 +14,11 @@ const script = fileURLToPath(import.meta.url);
 const log = (line) => writeSync(1, line + '\n');
 const usage = `Agent Harness Lab
 
-  node lab.mjs demo [--out .runs/demo] [--model ID --base-url URL]
+  node lab.mjs demo [--input SOURCES_JSON] [--out .runs/demo] [--model ID --base-url URL]
   node lab.mjs lab checkpoint|rate-limit|output-repair|duplicate-draft|artifact-proof|all [--out .runs/labs]
   node lab.mjs run --mode baseline|checkpoint --out DIR [--interrupt-after N]
-                   [--recover] [--fault rate-limit|output-repair] [--model ID --base-url URL]
-  node lab.mjs verify PATH_TO_DIGEST_JSON
+                   [--input SOURCES_JSON] [--recover] [--fault rate-limit|output-repair] [--model ID --base-url URL]
+  node lab.mjs verify PATH_TO_DIGEST_JSON [--input SOURCES_JSON]
   node lab.mjs draft --mode unkeyed|idempotent --out DIR [--interrupt-after-create]
   node lab.mjs artifact --mode trust|verify --fault missing|stale|persistent --out DIR
 
@@ -30,6 +30,7 @@ async function run(args) {
     options: {
       mode: { type: 'string' },
       out: { type: 'string' },
+      input: { type: 'string' },
       'interrupt-after': { type: 'string' },
       recover: { type: 'boolean' },
       fault: { type: 'string' },
@@ -40,9 +41,10 @@ async function run(args) {
   if (!['baseline', 'checkpoint'].includes(values.mode) || !values.out) {
     throw new Error('run requires --mode baseline|checkpoint and --out DIR.');
   }
+  const sources = await loadSources(values.input);
   const limit = values['interrupt-after'] === undefined ? null : Number(values['interrupt-after']);
   if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit >= sources.length)) {
-    throw new Error(`--interrupt-after must be an integer from 1 to ${sources.length - 1}.`);
+    throw new Error(`--interrupt-after must be a positive integer smaller than the source count (${sources.length}).`);
   }
 
   const selected = createBackend({
@@ -51,7 +53,8 @@ async function run(args) {
     apiKey: process.env.HARNESS_API_KEY,
     onResponse: (model) => log(`PROVIDER ${JSON.stringify(model)}`),
   });
-  const backend = values.fault ? injectFault(selected, values.fault, log) : selected;
+  const faultSource = values.input === undefined ? undefined : (sources[1] ?? sources[0]).id;
+  const backend = values.fault ? injectFault(selected, values.fault, log, faultSource) : selected;
   const directory = resolve(values.out);
   await mkdir(directory, { recursive: true });
 
@@ -80,7 +83,7 @@ async function run(args) {
       }
     }
     if (limit !== null) throw new Error('Too few unfinished sources to trigger this interruption. Use a fresh run directory.');
-    await publishDigest(directory, entries);
+    await publishDigest(directory, entries, sources);
     log(`PASS   ${entries.length}/${sources.length} sources verified`);
   } finally {
     checkpoints?.close();
@@ -92,10 +95,13 @@ async function demo(args) {
     args,
     options: {
       out: { type: 'string', default: '.runs/demo' },
+      input: { type: 'string' },
       model: { type: 'string' },
       'base-url': { type: 'string' },
     },
   });
+  const sources = await loadSources(values.input);
+  if (sources.length < 2) throw new Error('The crash comparison needs at least two sources. Use run for one source.');
   const backend = createBackend({
     model: values.model, baseUrl: values['base-url'], apiKey: process.env.HARNESS_API_KEY,
   });
@@ -103,6 +109,8 @@ async function demo(args) {
   const root = resolve(values.out);
   await mkdir(root, { recursive: true });
   const directory = await mkdtemp(root + sep + 'run-');
+  const snapshot = values.input === undefined ? null : join(directory, 'sources.json');
+  if (snapshot) await writeFile(snapshot, JSON.stringify(sources, null, 2) + '\n', 'utf8');
   const comparison = {};
   const outputs = [];
   const reportedModels = new Set();
@@ -112,6 +120,7 @@ async function demo(args) {
     const output = join(directory, mode);
     const attempt = async (interrupted) => {
       const options = ['run', '--mode', mode, '--out', output];
+      if (snapshot) options.push('--input', snapshot);
       if (live) options.push('--model', values.model, '--base-url', values['base-url']);
       if (interrupted) options.push('--interrupt-after', String(interruptAfter));
       const label = interrupted ? 'interrupted' : 'restart';
@@ -146,6 +155,7 @@ async function demo(args) {
 
   const report = {
     backend: live ? 'chat-completions' : 'offline-stub',
+    ...(snapshot && { sourcesFile: 'sources.json' }),
     ...(live && {
       requestedModel: values.model,
       reportedModels: [...reportedModels].sort(),
@@ -177,9 +187,15 @@ async function demo(args) {
 }
 
 async function verify(args) {
-  if (args.length !== 1) throw new Error('verify requires one path to digest.json.');
-  const digest = JSON.parse(await readFile(resolve(args[0]), 'utf8'));
-  const errors = verifyDigest(digest);
+  const { positionals, values } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { input: { type: 'string' } },
+  });
+  if (positionals.length !== 1) throw new Error('verify requires one path to digest.json.');
+  const sources = await loadSources(values.input);
+  const digest = JSON.parse(await readFile(resolve(positionals[0]), 'utf8'));
+  const errors = verifyDigest(digest, sources);
   if (errors.length) throw new Error(errors.join('\n'));
   log(`PASS   ${digest.length}/${sources.length} sources verified`);
 }

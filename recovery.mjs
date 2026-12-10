@@ -49,7 +49,7 @@ export async function summarizeSource(source, backend, { recover, log, wait = sl
   }
 }
 
-export function injectFault(backend, name, log) {
+export function injectFault(backend, name, log, sourceId) {
   const fault = faultCases.get(name);
   if (!fault) throw new Error(`Unknown fault: ${name}.`);
   if (backend.identity !== 'offline-stub') throw new Error('--fault requires the offline backend.');
@@ -58,7 +58,7 @@ export function injectFault(backend, name, log) {
   return {
     ...backend,
     summarize(source, feedback) {
-      if (!pending || source.id !== fault.sourceId) return backend.summarize(source, feedback);
+      if (!pending || source.id !== (sourceId ?? fault.sourceId)) return backend.summarize(source, feedback);
 
       pending = false;
       log(`FAULT  ${source.id}  ${fault.marker}`);

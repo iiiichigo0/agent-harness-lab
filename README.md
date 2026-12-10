@@ -4,7 +4,7 @@
   <a href="#quickstart"><strong>Run a lab</strong></a> &nbsp;·&nbsp;
   <a href="#lab-catalog"><strong>Explore the lab map</strong></a> &nbsp;·&nbsp;
   <a href="#run-replay"><strong>Open the replay</strong></a> &nbsp;·&nbsp;
-  <a href="#bring-a-model"><strong>Bring a model</strong></a>
+  <a href="#bring-your-own-sources"><strong>Use your own sources</strong></a>
 </p>
 
 ## What is this?
@@ -154,6 +154,7 @@ A file can exist at the right path and still come from the wrong run. This lab c
 | Handle an unreliable model endpoint | [Rate-limit recovery](#honor-retry-after) | Add [output repair](#repair-invalid-output) |
 | Keep repeated tool calls from duplicating an action | [The duplicate draft](#the-duplicate-draft) | [Read the tool implementation](drafts.mjs) |
 | Check whether a tool really finished | [False success](#false-success) | [Read the evidence check](docs/architecture.md#artifact-evidence) |
+| Run the comparison on my documents | [Bring your own sources](#bring-your-own-sources) | Verify against the saved snapshot |
 | Run the same comparison with my model | [Bring a model](#bring-a-model) | [Read the resulting report](#read-the-evidence) |
 
 ## Run replay
@@ -178,7 +179,19 @@ Use the traces to explain why one replay leaves two files and the other leaves o
 
 **The commit marks the work the next process can reuse.** A worker killed during an in-flight request can call the provider again for that source. A tool may already have written an artifact by that point, which is why the duplicate-draft lab tracks the tool output separately.
 
-The final digest verifier checks coverage, duplicates, exact links and titles, and summary format. It uses the bundled source records for the comparison. Generated claims from a live model still need factual review. [Checkpoint mechanics](docs/architecture.md#checkpoints) · [Retry rules](docs/architecture.md#recovery) · [Verification](docs/architecture.md#verification)
+The final digest verifier checks coverage, duplicates, exact links and titles, and summary format against the sources selected for the run. Generated claims from a live model still need factual review. [Checkpoint mechanics](docs/architecture.md#checkpoints) · [Retry rules](docs/architecture.md#recovery) · [Verification](docs/architecture.md#verification)
+
+## Bring your own sources
+
+Give the runner a JSON array of source records. Start with the [four-document example](examples/custom-sources.json).
+
+```sh
+node lab.mjs demo --input examples/custom-sources.json --out .runs/custom
+```
+
+On the example, the baseline makes **four calls after restart**. The checkpointed worker makes **two**. Both workers read the same `sources.json` snapshot, which stays in the run directory alongside the logs and digests. [Report](examples/custom-input-report.json) · [Input format and verification](docs/custom-sources.md)
+
+Without a configured model, the offline backend uses deterministic excerpts or a supplied `demoSummary`. To summarize your text with a model, pass `--input` together with the endpoint options below.
 
 ## Bring a model
 
@@ -229,6 +242,6 @@ node scripts/verify-evidence.mjs
 node scripts/build-replay.mjs --check
 ```
 
-The evidence check reruns the five offline experiments and compares the reports, trace events, and output files. The replay check compares the standalone HTML with the reports and traces it embeds.
+The evidence check reruns the five offline experiments and the custom-source comparison, then checks the saved outputs. The replay check compares the standalone HTML with the reports and traces it embeds.
 
 [Project structure and design](docs/architecture.md) · [How to contribute a lab](CONTRIBUTING.md)
