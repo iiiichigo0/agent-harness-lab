@@ -1,0 +1,26 @@
+[
+  {
+    "id": "release-notes",
+    "title": "Fictional release notes",
+    "url": "https://example.org/notes/releases",
+    "body": "The fictional release adds a text export for completed reports. Each export includes the original source links."
+  },
+  {
+    "id": "field-notes",
+    "title": "Fictional field notes",
+    "url": "https://example.org/notes/field(v2)",
+    "body": "An editorial team tested draft recovery on six reports. The team recorded each failed attempt and saved the final draft."
+  },
+  {
+    "id": "meeting-notes",
+    "title": "Fictional meeting notes",
+    "url": "https://example.org/notes/meeting",
+    "body": "The group agreed to review reported failures before publishing the weekly digest. The owner will bring two examples next week."
+  },
+  {
+    "id": "support-notes",
+    "title": "Fictional support notes",
+    "url": "https://example.org/notes/support",
+    "body": "Analysts asked for clear status messages after a report is interrupted. The report now names the first source that needs retrying."
+  }
+]

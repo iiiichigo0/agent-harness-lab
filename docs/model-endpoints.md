@@ -12,7 +12,7 @@ node lab.mjs run --mode checkpoint --recover --out .runs/local --model YOUR_MODE
 
 ## Hosted endpoint
 
-Set `HARNESS_API_KEY` in the shell environment when the endpoint requires bearer authentication. Use the provider’s HTTPS base URL. The worker sends the bundled dispatch titles and text to the endpoint you select.
+Set `HARNESS_API_KEY` in the shell environment when the endpoint requires bearer authentication. Use the provider’s HTTPS base URL. The worker sends the titles and text of the selected sources to the endpoint you select.
 
 ## Repeat the crash comparison
 
@@ -45,3 +45,4 @@ Repeat in a different directory with `--mode baseline` to compare. Live summarie
 | `--recover` | `run` | Enable the bounded retry and repair path. |
 | `--fault rate-limit\|output-repair` | `run` with the offline backend | Inject one controlled failure. |
 | `--model ID --base-url URL` | `run`, `demo` | Use a live model service. |
+| `--input SOURCES_JSON` | `run`, `demo`, `verify` | Use a [custom source list](custom-sources.md). |

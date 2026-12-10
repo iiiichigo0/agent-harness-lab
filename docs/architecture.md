@@ -52,7 +52,7 @@ The offline labs inject a single predictable failure per worker on the second di
 
 [`digest.mjs`](../digest.mjs) checks a summary for length and line count, and rejects URLs or HTML tags in the summary text. The worker takes the title and URL from the source fixture. The final verifier checks coverage, uniqueness, exact title and URL matches, and summary format.
 
-The lab uses fictional dispatches. The citation check compares links against that fixture. Generated summaries still need factual review if used with real sources.
+The bundled dispatches are fictional. The citation check compares links against the active source list, including a saved snapshot when you [supply custom sources](custom-sources.md). Generated summaries still need factual review if used with real sources.
 
 ## Artifacts
 

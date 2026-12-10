@@ -1,0 +1,19 @@
+{
+  "backend": "offline-stub",
+  "sourcesFile": "sources.json",
+  "sourceCount": 4,
+  "sourcesBeforeKill": 2,
+  "baseline": {
+    "callsBeforeKill": 2,
+    "callsAfterRestart": 4,
+    "reusedAfterRestart": 0,
+    "totalCalls": 6
+  },
+  "checkpoint": {
+    "callsBeforeKill": 2,
+    "callsAfterRestart": 2,
+    "reusedAfterRestart": 2,
+    "totalCalls": 4
+  },
+  "digestsMatch": true
+}
