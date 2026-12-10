@@ -7,18 +7,20 @@ import { openCheckpoints, runFingerprint } from './checkpoints.mjs';
 import { createBackend, publishDigest, sources, verifyDigest } from './digest.mjs';
 import { faultCases, injectFault, summarizeSource } from './recovery.mjs';
 import { draftModes, runDraft } from './drafts.mjs';
-import { captureWorker, runDuplicateDraftLab, runFaultLab, wasKilledAt } from './experiments.mjs';
+import { artifactFaults, artifactModes, runArtifact } from './artifact.mjs';
+import { captureWorker, runArtifactProofLab, runDuplicateDraftLab, runFaultLab, wasKilledAt } from './experiments.mjs';
 
 const script = fileURLToPath(import.meta.url);
 const log = (line) => writeSync(1, line + '\n');
 const usage = `Agent Harness Lab
 
   node lab.mjs demo [--out .runs/demo] [--model ID --base-url URL]
-  node lab.mjs lab checkpoint|rate-limit|output-repair|duplicate-draft|all [--out .runs/labs]
+  node lab.mjs lab checkpoint|rate-limit|output-repair|duplicate-draft|artifact-proof|all [--out .runs/labs]
   node lab.mjs run --mode baseline|checkpoint --out DIR [--interrupt-after N]
                    [--recover] [--fault rate-limit|output-repair] [--model ID --base-url URL]
   node lab.mjs verify PATH_TO_DIGEST_JSON
   node lab.mjs draft --mode unkeyed|idempotent --out DIR [--interrupt-after-create]
+  node lab.mjs artifact --mode trust|verify --fault missing|stale|persistent --out DIR
 
 The default backend is an offline stub. A model endpoint is used only when requested.`;
 
@@ -197,6 +199,17 @@ async function draft(args) {
   await runDraft(resolve(values.out), { mode: values.mode, interrupt: values['interrupt-after-create'], log });
 }
 
+async function artifact(args) {
+  const { values } = parseArgs({
+    args,
+    options: { mode: { type: 'string' }, fault: { type: 'string' }, out: { type: 'string' } },
+  });
+  if (!artifactModes.includes(values.mode) || !artifactFaults.includes(values.fault) || !values.out) {
+    throw new Error('artifact requires --mode trust|verify, --fault missing|stale|persistent, and --out DIR.');
+  }
+  await runArtifact(resolve(values.out), { mode: values.mode, fault: values.fault, log });
+}
+
 async function lab(args) {
   const { positionals, values } = parseArgs({
     args,
@@ -204,7 +217,7 @@ async function lab(args) {
     options: { out: { type: 'string', default: '.runs/labs' } },
   });
   const [name] = positionals;
-  const available = ['checkpoint', ...faultCases.keys(), 'duplicate-draft'];
+  const available = ['checkpoint', ...faultCases.keys(), 'duplicate-draft', 'artifact-proof'];
   if (positionals.length !== 1 || (name !== 'all' && !available.includes(name))) {
     throw new Error(`Choose one lab: ${available.join(', ')}, or all.`);
   }
@@ -216,6 +229,8 @@ async function lab(args) {
       await demo(['--out', directory]);
     } else if (scenario === 'duplicate-draft') {
       await runDuplicateDraftLab(directory, script, log);
+    } else if (scenario === 'artifact-proof') {
+      await runArtifactProofLab(directory, script, log);
     } else {
       await runFaultLab(scenario, directory, script, log);
     }
@@ -229,6 +244,7 @@ try {
   else if (command === 'lab') await lab(args);
   else if (command === 'run') await run(args);
   else if (command === 'draft') await draft(args);
+  else if (command === 'artifact') await artifact(args);
   else if (command === 'verify') await verify(args);
   else throw new Error(`Unknown command: ${command}\n\n${usage}`);
 } catch (error) {
